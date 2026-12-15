@@ -1,0 +1,12 @@
+{
+  "variant": "M1", "engine": "mongo", "image": "mongo@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908",
+  "dataset": "S-3y-seed42", "events": 10000000,
+  "cpus": 2, "memory_gb": 4,
+  "jobs": 2, "runs": 3,
+  "seconds_median": {"setup": 0.5, "load": 272.6, "indexes": 0.4},
+  "seconds_to_ready_median": 273.5,
+  "load_events_per_second": 36683,
+  "seconds_all_runs": {"setup": [0.5, 0.5, 0.5], "load": [270.8, 275.1, 272.6], "indexes": [0.5, 0.4, 0.4]},
+  "sizes": {"rows":10000000,"table_bytes":1141297152,"index_bytes":110129152,"database_bytes":1251426304,"uncompressed_data_bytes":3353771737},
+  "date": "2026-12-15"
+}

@@ -1,0 +1,12 @@
+{
+  "variant": "T1", "engine": "timescale", "image": "timescale/timescaledb@sha256:5e9d87b4a007faff6d15c1c9cef8dfecdb7a178a5dcc5cc01aac942504c97764",
+  "dataset": "S-3y-seed42", "events": 10000000,
+  "cpus": 2, "memory_gb": 4,
+  "jobs": 2, "chunk_days": 7, "runs": 3,
+  "seconds_median": {"setup": 0.1, "load": 43.1, "indexes": 75.1, "vacuum_analyze": 35.2},
+  "seconds_to_ready_median": 153.5,
+  "load_events_per_second": 232018,
+  "seconds_all_runs": {"setup": [0.1, 0.1, 0.2], "load": [43.1, 43.4, 43.0], "indexes": [72.8, 75.1, 76.9], "vacuum_analyze": [31.5, 35.2, 39.6]},
+  "sizes": {"rows" : 10000000, "table_bytes" : 1548771328, "index_bytes" : 1963630592, "chunks" : 157, "database_bytes" : 3531036339},
+  "date": "2026-12-15"
+}
