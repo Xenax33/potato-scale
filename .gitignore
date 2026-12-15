@@ -27,3 +27,6 @@ target/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Per-experiment local settings (e.g. DATA_DIR)
+.lab.env

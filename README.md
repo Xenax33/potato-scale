@@ -36,6 +36,10 @@ How to read these comparisons:
 4. **Warm up, then repeat.** At least 3 runs; the median run is reported.
 5. **Pin every version** (image tags or digests, runtimes, libraries) in the experiment README.
 6. **One experiment at a time.** Nothing else runs on the server except monitoring.
+7. **Every experiment cleans up after itself.** Each folder has a `lab.sh` with the same commands
+   (`up`, `status`, `down`, `clean`, plus experiment-specific ones like `generate`). Results are committed,
+   then `./lab.sh clean` removes the experiment's containers, volumes, images and generated data, leaving the
+   server empty for the next one. The repo itself stays tiny: datasets and database files are never in git.
 
 ## Experiments
 
@@ -74,6 +78,7 @@ docs/project-board.md       how the roadmap board is organised
 
 ```bash
 mkdir experiments/NNN-short-name && cp templates/experiment.md experiments/NNN-short-name/README.md
+cp experiments/001-activity-logs-mongo-vs-timescale/lab.sh experiments/NNN-short-name/   # then adapt it
 ```
 
 Fill in the question, hypothesis and instance sizes, then build.
