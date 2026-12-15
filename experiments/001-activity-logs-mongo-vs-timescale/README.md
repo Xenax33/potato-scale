@@ -160,7 +160,7 @@ Everything goes through [`lab.sh`](lab.sh):
 ```bash
 ./lab.sh preview 5                  # look at a few events
 ./lab.sh generate --size S          # 10 M events (or M / L, or --events N --years 10)
-./lab.sh up timescale               # start one engine
+./lab.sh load T2 --size S           # empty database -> load -> indexes -> sizes, all timed
 ./lab.sh status                     # containers + disk use
 ./lab.sh down                       # stop, keep data
 ./lab.sh clean                      # remove containers, volumes, images and generated data
@@ -168,20 +168,36 @@ Everything goes through [`lab.sh`](lab.sh):
 
 Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a local `.lab.env` points.
 
+### How a load works
+
+[`loaders/load.sh`](loaders/load.sh) does the same steps for every variant and saves the timings and sizes to
+`results/load/<variant>-<dataset>.json`:
+
+1. **Prepare (untimed).** [`loaders/convert.py`](loaders/convert.py) converts the dataset once into the engine's
+   bulk-load format (CSV for Postgres, Extended JSON documents for MongoDB) and caches it next to the dataset.
+   Converting during the load would make Python the bottleneck instead of the database.
+2. **Fresh database:** the engine's data volume is deleted and the container started; the other engines are stopped.
+3. **Bulk load** with each engine's own tool: `COPY` for Postgres/Timescale, `mongoimport` for MongoDB, in
+   2 parallel streams (one per vCPU). The clients run in their own containers, outside the database's CPU limit.
+4. **Indexes** built after loading ([`postgres/indexes.sql`](postgres/indexes.sql), [`mongo/indexes.js`](mongo/indexes.js)).
+5. **`VACUUM ANALYZE`** (Postgres/Timescale) and, for T2, **compression + the daily continuous aggregate**.
+6. **Check and measure:** the row count must match the dataset; data and index sizes come from the engine itself
+   (`dbStats`, `pg_table_size` / `hypertable_detailed_size`, `pg_database_size`).
+
 ## Implementation plan
 
 ```
 001-activity-logs-mongo-vs-timescale/
-  lab.sh                    lifecycle commands                      ✅
-  docker-compose.yml        engines with limits, one profile each   ✅
-  generator/generate.py     seeded dataset generator                ✅
-  mongo/setup.js            M1 / M2 / M3                            ✅
-  postgres/schema.sql       P1                                      ✅
-  timescale/schema.sql      T1 (+ chunk size option)                ✅
-  timescale/t2-compression.sql                                      ✅
-  loaders/                  bulk load into each engine (insertMany / COPY)
+  lab.sh                    lifecycle commands                        ✅
+  docker-compose.yml        engines with limits, one profile each     ✅
+  generator/generate.py     seeded dataset generator                  ✅
+  mongo/setup.js, indexes.js            M1 / M2 / M3                  ✅
+  postgres/schema.sql, indexes.sql      P1 (indexes shared by T1/T2)  ✅
+  timescale/schema.sql      T1 (+ chunk size option)                  ✅
+  timescale/t2-compression.sql                                        ✅
+  loaders/                  convert once, then timed bulk load        ✅
   bench/                    times Q1–Q7, W1–W2, R1 directly against the DB, writes CSV
-  results/                  CSV + summary JSON per variant/size
+  results/                  load/*.json, then benchmark CSVs per variant/size
   img/                      charts
 ```
 

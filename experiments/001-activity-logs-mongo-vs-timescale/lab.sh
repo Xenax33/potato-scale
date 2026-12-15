@@ -3,8 +3,8 @@
 #
 #   ./lab.sh preview [N]            print N sample events
 #   ./lab.sh generate --size S      generate a dataset (S / M / L, or --events N; see --help)
-#   ./lab.sh up mongo|postgres|timescale
-#   ./lab.sh load ...               (coming: loaders)
+#   ./lab.sh up mongo|postgres|timescale   start one engine (stops the others)
+#   ./lab.sh load VARIANT [--size S]  load a dataset into M1 M2 M3 P1 T1 T2 from empty, timed (--help)
 #   ./lab.sh bench ...              (coming: benchmark runner)
 #   ./lab.sh status                 what's running, how much disk is used
 #   ./lab.sh down                   stop containers, keep data
@@ -41,11 +41,15 @@ case "$cmd" in
     ;;
   up)
     engine="${1:?usage: ./lab.sh up mongo|postgres|timescale}"
-    docker compose --profile "$engine" up -d
+    docker compose "${ALL_PROFILES[@]}" stop >/dev/null 2>&1 || true   # one engine at a time
+    docker compose --profile "$engine" up -d --wait
     docker compose --profile "$engine" ps
     ;;
-  load|bench)
-    echo "'$cmd' isn't built yet (loaders and benchmark runner come next)." >&2
+  load)
+    DATA_DIR="$DATA_DIR" PY_IMAGE="$PY_IMAGE" exec loaders/load.sh "$@"
+    ;;
+  bench)
+    echo "'bench' isn't built yet (the benchmark runner comes next)." >&2
     exit 1
     ;;
   status)
