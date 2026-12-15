@@ -1,0 +1,5 @@
+# Files are written on Windows but run on Linux: always store with LF endings,
+# otherwise shell scripts break with "bad interpreter: /bin/bash^M".
+* text=auto eol=lf
+*.png binary
+*.jpg binary

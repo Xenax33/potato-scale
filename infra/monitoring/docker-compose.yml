@@ -1,0 +1,61 @@
+# Lab monitoring stack: always on, separate from the experiments.
+# Versions are pinned on purpose. Bump them deliberately and note it in the experiment READMEs.
+name: potato-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=60d
+      - --web.enable-remote-write-receiver   # lets k6 push its metrics here
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # to reach node-exporter on the host network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # Host metrics: CPU, RAM, disk, network, temperatures (hwmon)
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+
+  # Per-container metrics: how much CPU/RAM each experiment container used
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8081:8080"   # 8080 is left free for apps under test
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

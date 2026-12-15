@@ -1,0 +1,20 @@
+name: Suggest an experiment
+description: Got an idea for something to test on the potato? Drop it here.
+title: "Idea: "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Experiments run on small cloud-sized containers (1–2 vCPU, 1–4 GB RAM, like a t3.micro to t3.medium), so ideas that fit (or hilariously don't fit) in that are welcome.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should be tested?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it interesting?
+      description: What do you expect to happen, or what are you curious about?

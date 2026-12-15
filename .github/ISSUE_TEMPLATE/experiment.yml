@@ -1,0 +1,28 @@
+name: Experiment
+description: A planned experiment for the potato (one card on the project board)
+title: "[NNN] "
+labels: ["experiment"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are we trying to find out?
+    validations:
+      required: true
+  - type: textarea
+    id: variants
+    attributes:
+      label: Variants
+      description: What is compared against what (e.g. Ruby 3.3 YJIT off vs on)
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: What gets measured
+      placeholder: p50/p95/p99, RPS, errors, CPU, RAM, disk size…
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / links

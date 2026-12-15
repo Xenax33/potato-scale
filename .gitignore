@@ -1,0 +1,29 @@
+# Secrets
+.env
+*.env.local
+
+# Big generated datasets and dumps (never in git)
+**/data/
+*.ndjson
+*.ndjson.gz
+*.csv.gz
+*.dump
+*.bson
+
+# Raw k6 output can be huge; commit summaries, not raw streams
+**/results/raw/
+
+# Language tooling
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+vendor/bundle/
+target/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

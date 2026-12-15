@@ -1,0 +1,66 @@
+# Run ONE engine at a time:
+#   docker compose --profile mongo up -d
+#   docker compose --profile postgres up -d
+#   docker compose --profile timescale up -d
+# Limits = lab size "medium" (2 vCPU / 4 GB ≈ AWS t3.medium, Azure B2s). Change them for the cost-model runs.
+#
+# After the first pull, record each image digest in the README:
+#   docker image inspect --format '{{index .RepoDigests 0}}' <image>
+name: exp002
+
+x-limits: &limits
+  cpus: "2"
+  mem_limit: 4g
+  memswap_limit: 4g   # no swap: a DB that runs out of RAM should show it, not hide it on disk
+
+services:
+  mongo:
+    profiles: [mongo]
+    image: mongo:8.0
+    <<: *limits
+    command: ["--wiredTigerCacheSizeGB", "2"]
+    ports: ["27017:27017"]
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo:/setup:ro
+
+  postgres:
+    profiles: [postgres]
+    image: postgres:17
+    <<: *limits
+    environment:
+      POSTGRES_PASSWORD: potato   # local lab only, never exposed publicly
+      POSTGRES_DB: potato
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - max_wal_size=4GB
+    ports: ["5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres:/setup:ro
+
+  timescale:
+    profiles: [timescale]
+    image: timescale/timescaledb:latest-pg17   # pin to the digest after first pull
+    <<: *limits
+    environment:
+      POSTGRES_PASSWORD: potato
+      POSTGRES_DB: potato
+      TS_TUNE_MEMORY: 4GB      # the image's timescaledb-tune otherwise sees the whole host's RAM
+      TS_TUNE_NUM_CPUS: "2"
+    ports: ["5433:5432"]
+    volumes:
+      - timescale-data:/var/lib/postgresql/data
+      - ./timescale:/setup:ro
+
+volumes:
+  mongo-data:
+  postgres-data:
+  timescale-data:
