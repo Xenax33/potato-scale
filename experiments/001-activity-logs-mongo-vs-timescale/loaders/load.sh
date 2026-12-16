@@ -64,17 +64,42 @@ mongosh_db() { docker compose exec -T -e VARIANT="$variant" mongo mongosh --quie
 now_ms()     { echo $(( $(date +%s%N) / 1000000 )); }
 secs()       { awk -v ms="$1" 'BEGIN { printf "%.1f", ms / 1000 }'; }
 
-declare -A step_values=()
+# Resource use of the database container, read from its cgroup (the same counters cAdvisor feeds to
+# Prometheus/Grafana, but exact per step instead of sampled every 5 s). Clients aren't included.
+CG=""
+find_cgroup() {
+  local id; id=$(docker inspect -f '{{.Id}}' "$(docker compose ps -q "$engine")")
+  for CG in "/sys/fs/cgroup/system.slice/docker-$id.scope" "/sys/fs/cgroup/docker/$id" ""; do
+    [[ -z $CG || -r $CG/cpu.stat ]] && break
+  done
+  [[ -n $CG ]] || echo "  (cgroup not found: CPU, disk and memory won't be recorded)" >&2
+}
+counters() {                  # prints: cpu_usec disk_read_bytes disk_write_bytes
+  [[ -n $CG ]] || { echo "0 0 0"; return; }
+  echo "$(awk '/^usage_usec/ { print $2 }' "$CG/cpu.stat") $(awk '{ for (i = 2; i <= NF; i++) {
+      split($i, kv, "="); if (kv[1] == "rbytes") r += kv[2]; if (kv[1] == "wbytes") w += kv[2] } }
+      END { print r + 0, w + 0 }' "$CG/io.stat")"
+}
+
+declare -A metric=()          # metric[step.field] = "run1 run2 run3 "
 step_order=()
-step() {                      # step NAME COMMAND...  runs and times one step, keeping every run's time
+step() {                      # step NAME COMMAND...  runs one step, recording time, CPU and disk I/O
   local name=$1; shift
   echo "→ $name"
-  local t0; t0=$(now_ms)
+  local c0 c1 t0 ms
+  read -r -a c0 < <(counters); t0=$(now_ms)
   "$@"
-  local s; s=$(secs $(( $(now_ms) - t0 )))
-  [[ -v step_values[$name] ]] || step_order+=("$name")
-  step_values[$name]+="$s "
-  echo "  $name took $s s"
+  ms=$(( $(now_ms) - t0 )); read -r -a c1 < <(counters)
+  [[ -v metric[$name.seconds] ]] || step_order+=("$name")
+  local s cpu
+  s=$(secs "$ms")
+  cpu=$(awk -v u=$(( c1[0] - c0[0] )) 'BEGIN { printf "%.1f", u / 1e6 }')
+  metric[$name.seconds]+="$s "
+  metric[$name.cpu_seconds]+="$cpu "
+  metric[$name.avg_cpu_cores]+="$(awk -v c="$cpu" -v ms="$ms" 'BEGIN { printf "%.2f", ms ? c * 1000 / ms : 0 }') "
+  metric[$name.disk_read_mb]+="$(( (c1[1] - c0[1]) / 1000000 )) "
+  metric[$name.disk_write_mb]+="$(( (c1[2] - c0[2]) / 1000000 )) "
+  echo "  $name took $s s, database CPU $cpu s ($(awk -v c="$cpu" -v ms="$ms" 'BEGIN { printf "%.2f", ms ? c * 1000 / ms : 0 }') cores avg), wrote $(( (c1[2] - c0[2]) / 1000000 )) MB"
 }
 
 fresh_database() {
@@ -162,8 +187,9 @@ stage() {                     # untimed: copy the load files to the SSD so the s
 
 median() {                    # median "1.0 3.0 2.0" -> 2.0
   tr ' ' '\n' <<<"$1" | grep . | sort -g \
-    | awk '{ a[NR] = $1 } END { printf "%.1f", (NR % 2) ? a[(NR + 1) / 2] : (a[NR / 2] + a[NR / 2 + 1]) / 2 }'
+    | awk '{ a[NR] = $1 } END { if (NR % 2) print a[(NR + 1) / 2]; else printf "%.2f\n", (a[NR / 2] + a[NR / 2 + 1]) / 2 }'
 }
+csv_list() { echo $1 | sed 's/ /, /g'; }     # "1 2 3 " -> "1, 2, 3"
 
 echo "Loading $dataset into $variant ($engine, $image), $runs runs"
 echo "→ preparing $fmt files (untimed: converted once and cached, then copied to the SSD)"
@@ -171,14 +197,20 @@ prepare
 trap 'rm -rf "$STAGE_DIR"' EXIT
 stage
 
+peak_memory="" windows=()
 for ((run = 1; run <= runs; run++)); do
   echo "── run $run of $runs"
   fresh_database
+  find_cgroup
+  run_start=$(now_ms)
   step setup create_schema
   step load bulk_load
   step indexes create_indexes
   if [[ $engine != mongo ]]; then step vacuum_analyze psql_db -c "VACUUM ANALYZE inventory_events"; fi
   if [[ $variant == T2 ]]; then step compression psql_db -f - < timescale/t2-compression.sql; fi
+  windows+=("{\"from_ms\": $run_start, \"to_ms\": $(now_ms)}")
+  # memory.peak: highest memory use of the container (database + its page cache) since it started this run
+  [[ -n $CG && -r $CG/memory.peak ]] && peak_memory+="$(( $(cat "$CG/memory.peak") / 1000000 )) "
   sizes=$(measure | tail -1)
   rows=$(grep -o '"rows" *: *[0-9]*' <<<"$sizes" | grep -o '[0-9]*$')
   [[ "$rows" == "$expected" ]] || { echo "Row count mismatch: expected $expected, loaded $rows" >&2; exit 1; }
@@ -191,30 +223,39 @@ if [[ $engine != mongo ]]; then psql_db -c "COMMENT ON TABLE inventory_events IS
 container=$(docker compose ps -q "$engine")
 read -r nano_cpus mem_bytes < <(docker inspect -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}' "$container")
 digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
-medians=() all_runs=()
+fields=(seconds cpu_seconds avg_cpu_cores disk_read_mb disk_write_mb)
+steps_json=() total_s=0 total_cpu=0
 for name in "${step_order[@]}"; do
-  medians+=("\"$name\": $(median "${step_values[$name]}")")
-  all_runs+=("\"$name\": [$(echo ${step_values[$name]} | sed 's/ /, /g')]")
+  parts=()
+  for f in "${fields[@]}"; do parts+=("\"$f\": $(median "${metric[$name.$f]}")"); done
+  parts+=("\"seconds_all_runs\": [$(csv_list "${metric[$name.seconds]}")]")
+  steps_json+=("    \"$name\": {$(IFS=,; echo "${parts[*]}" | sed 's/,"/, "/g')}")
+  total_s=$(awk -v a="$total_s" -v b="$(median "${metric[$name.seconds]}")" 'BEGIN { printf "%.1f", a + b }')
+  total_cpu=$(awk -v a="$total_cpu" -v b="$(median "${metric[$name.cpu_seconds]}")" 'BEGIN { printf "%.1f", a + b }')
 done
-load_s=$(median "${step_values[load]}")
-total_s=$(for name in "${step_order[@]}"; do median "${step_values[$name]}"; echo; done | awk '{ t += $1 } END { printf "%.1f", t }')
+load_s=$(median "${metric[load.seconds]}")
 
 mkdir -p results/load
-join() { local IFS=,; echo "$*" | sed 's/,"/, "/g'; }
 {
   echo "{"
   echo "  \"variant\": \"$variant\", \"engine\": \"$engine\", \"image\": \"$digest\","
   echo "  \"dataset\": \"$dataset\", \"events\": $expected,"
   echo "  \"cpus\": $(awk -v n="$nano_cpus" 'BEGIN { print n / 1e9 }'), \"memory_gb\": $(awk -v b="$mem_bytes" 'BEGIN { print b / 2^30 }'),"
   echo "  \"jobs\": $jobs$([[ $engine == timescale ]] && echo ", \"chunk_days\": $chunk_days"), \"runs\": $runs,"
-  echo "  \"seconds_median\": {$(join "${medians[@]}")},"
-  echo "  \"seconds_to_ready_median\": $total_s,"
+  echo "  \"note\": \"medians over the runs; CPU, disk and memory are the database container's own (load clients excluded)\","
+  echo "  \"seconds_to_ready\": $total_s,"
+  echo "  \"cpu_seconds_to_ready\": $total_cpu,"
   echo "  \"load_events_per_second\": $(awk -v n="$expected" -v s="$load_s" 'BEGIN { printf "%d", n / s }'),"
-  echo "  \"seconds_all_runs\": {$(join "${all_runs[@]}")},"
+  echo "  \"peak_memory_mb\": $([[ -n $peak_memory ]] && median "$peak_memory" || echo null),"
+  echo "  \"steps\": {"
+  (IFS=$'\n'; echo "${steps_json[*]}" | sed '$!s/$/,/')
+  echo "  },"
   echo "  \"sizes\": $sizes,"
+  echo "  \"windows\": [$(IFS=,; echo "${windows[*]}" | sed 's/},{/}, {/g')],"
   echo "  \"date\": \"$(date -u +%F)\""
   echo "}"
 } > "$out"
 
 cat "$out"
 echo "Saved $out. The database stays up for benchmarking (./lab.sh down to stop it)."
+echo "Grafana: the 'windows' above are each run's time range (ms since 1970) for the dashboards."
