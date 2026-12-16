@@ -20,18 +20,8 @@ inventory ledger with synthetic data. No code, schema, data or numbers from that
 4. **Retention**: what does deleting years-old events cost?
 5. **The uncomfortable one: was it the database, or the data model?** Would a well-indexed
    MongoDB (or a MongoDB time-series collection) have fixed it without a migration?
-
-## Hypothesis
-
-_Edit before running, then freeze._
-
-- H1: TimescaleDB with compression uses **5×+ less disk** than a regular MongoDB collection.
-- H2: For one item's history (Q1), well-indexed MongoDB (M2) is about as fast as TimescaleDB.
-  The original slowness was mostly **missing indexes**.
-- H3: For reporting over months (Q7), TimescaleDB wins clearly, and continuous aggregates win by orders of magnitude.
-- H4: Retention: `drop_chunks` takes milliseconds; `deleteMany` takes minutes and hurts live traffic.
-- H5: Plain PostgreSQL (P1) gets most of TimescaleDB's read gains; compression and retention are where Timescale pulls ahead.
-- H6: Deep page-number pagination (page 200) is 10×+ slower than "continue after the last row" on every engine.
+6. **B-tree vs BRIN:** for "everything in this time window" queries, how does a BRIN index compare with a regular
+   B-tree on size, build time and work done? And how much does the order rows land on disk matter?
 
 ## Resources
 
@@ -109,6 +99,36 @@ fit in memory, so queries hit disk. The three sizes reproduce that ratio. Genera
 - **Page numbers vs keyset pagination:** page 1 vs page 200 with `OFFSET`/`skip` (the database walks past
   everything before), against "the next 25 after this `created_at`".
 - **1-day vs 7-day chunks** (TimescaleDB): with years of history, 1-day chunks mean 1,000+ chunks to plan over.
+- **B-tree vs BRIN on `created_at`** (Postgres, on the P1 table): see [below](#b-tree-vs-brin).
+
+### B-tree vs BRIN
+
+A **B-tree** (Postgres's default index) keeps one entry per row, sorted, so it can find any time range exactly.
+Its cost is size: P1's six B-trees already take more disk than the table itself.
+
+A **BRIN** (Block Range INdex) keeps only the oldest and newest `created_at` of every 128 table pages (1 MB).
+For a time range it skips every block range that can't match and reads the rest, throwing away rows outside
+the range. It's often around 1000× smaller than a B-tree, and it's said to be ideal for append-only time
+data like logs. The catch: it only helps if rows sit on disk roughly in time order. If one block range holds
+rows from many months, its min..max covers all of them and nothing gets skipped.
+
+That makes the **load order** part of the test. The loader deals month files round-robin over 2 parallel
+streams, so stream A writes January while stream B writes February, and the two months end up mixed on disk.
+Three orders are compared:
+
+| Row order | How | Expect on disk |
+| --- | --- | --- |
+| `jobs2` | `./lab.sh load P1` (default, 2 parallel streams) | two months interleaved |
+| `jobs1` | `./lab.sh load P1 --jobs 1` | in time order, the way a live log table grows |
+| `clustered` | `./lab.sh compare-indexes --cluster` (rewrites the table sorted by `created_at`) | perfectly in time order |
+
+For each order, [`postgres/compare-indexes.sh`](postgres/compare-indexes.sh) measures **no extra index vs
+B-tree vs BRIN** on `created_at`: build time, index size, and what **Q8** has to read (pages touched, from
+`EXPLAIN (ANALYZE, BUFFERS)`), plus how ordered the column is (`pg_stats.correlation`: 1 = time order, 0 = random).
+Q8 latency (p50/p95/p99) comes from the benchmark runner like every other query.
+
+The other engines have their own version of the same idea: **TimescaleDB** skips whole chunks by time, and
+**MongoDB time-series collections** (M3) keep a min/max time per bucket. Neither has BRIN itself.
 
 ## Workload
 
@@ -121,6 +141,7 @@ fit in memory, so queries hit disk. The three sizes reproduce that ratio. Genera
 | Q5 | All events of one store in a date range, 100 per page | CSV / API export |
 | Q6 | All `reserve` events across all stores in the last 3 days | Ops report: stuck reservations |
 | Q7 | Units sold and restocked per day for one store, last 12 months | Store dashboard chart |
+| Q8 | Every event across all stores on one day (default Black Friday, 2026-11-27) | Daily audit export, B-tree vs BRIN |
 | W1 | Sustained inserts in batches of 500 from 4 writers | Services shipping logs in batches |
 | W2 | W1 running + Q1–Q5 at a fixed rate | Production: reads while writes keep flowing |
 | R1 | Delete everything older than 2 years | Retention job |
@@ -161,6 +182,9 @@ Everything goes through [`lab.sh`](lab.sh):
 ./lab.sh preview 5                  # look at a few events
 ./lab.sh generate --size S          # 10 M events (or M / L, or --events N --years 10)
 ./lab.sh load T2 --size S           # empty database -> load -> indexes -> sizes, all timed
+./lab.sh load P1 && ./lab.sh compare-indexes   # B-tree vs BRIN, rows as loaded by 2 streams
+./lab.sh load P1 --jobs 1 && ./lab.sh compare-indexes            # ... rows in time order
+./lab.sh compare-indexes --cluster  # ... rows sorted by CLUSTER (changes P1: reload before benchmarking it)
 ./lab.sh status                     # containers + disk use
 ./lab.sh down                       # stop, keep data
 ./lab.sh clean                      # remove containers, volumes, images and generated data
@@ -193,11 +217,12 @@ Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a lo
   generator/generate.py     seeded dataset generator                  ✅
   mongo/setup.js, indexes.js            M1 / M2 / M3                  ✅
   postgres/schema.sql, indexes.sql      P1 (indexes shared by T1/T2)  ✅
+  postgres/compare-indexes.sh  B-tree vs BRIN on P1                   ✅
   timescale/schema.sql      T1 (+ chunk size option)                  ✅
   timescale/t2-compression.sql                                        ✅
   loaders/                  convert once, then timed bulk load        ✅
   bench/                    times Q1–Q7, W1–W2, R1 directly against the DB, writes CSV
-  results/                  load/*.json, then benchmark CSVs per variant/size
+  results/                  load/*.json, indexes/*.json, then benchmark CSVs per variant/size
   img/                      charts
 ```
 
@@ -208,6 +233,6 @@ so the numbers are end-to-end the way an app would see them.
 
 _TBD_
 
-## What I got wrong
+## Surprises
 
 ## Conclusion
