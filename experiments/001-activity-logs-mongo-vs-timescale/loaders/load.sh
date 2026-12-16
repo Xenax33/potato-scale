@@ -130,8 +130,11 @@ prepare() {                   # untimed: convert the dataset to this engine's lo
 load_stream() {               # load_stream FILE...  one stream: ready-made files -> the engine's bulk loader
   local client
   if [[ $engine == mongo ]]; then      # BSON passed through as is, like CSV to COPY (see convert.py)
+    # --maintainInsertionOrder: insert in file order, as COPY does. mongorestore's default (unordered)
+    # made the M3 time-series collection reopen buckets: ~4x the database CPU for the same data.
     client=(docker run --rm -i --network "$net" "$image"
-            mongorestore --quiet --host mongo --db potato --collection inventory_events --dir -)
+            mongorestore --quiet --host mongo --db potato --collection inventory_events
+            --maintainInsertionOrder --dir -)
   else
     client=(docker run --rm -i --network "$net" -e PGPASSWORD=potato "$image"
             psql -q -X -h "$engine" -U postgres -d potato -v ON_ERROR_STOP=1

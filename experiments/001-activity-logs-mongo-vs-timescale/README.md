@@ -205,7 +205,8 @@ Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a lo
    2 parallel streams (one per vCPU). The clients run in their own containers, outside the database's CPU limit.
    Both tools pass the data through to the server, which does the parsing. (A first try used `mongoimport`
    with JSON: it took ~3 CPU cores on the client to parse JSON while `mongod` used ~0.5, so it measured
-   mongoimport rather than MongoDB.)
+   mongoimport rather than MongoDB.) Both insert in file order (`--maintainInsertionOrder` for mongorestore):
+   unordered inserts made the M3 time-series collection reopen buckets and use ~4x the CPU for the same data.
 4. **Indexes** built after loading ([`postgres/indexes.sql`](postgres/indexes.sql), [`mongo/indexes.js`](mongo/indexes.js)).
 5. **`VACUUM ANALYZE`** (Postgres/Timescale) and, for T2, **compression + the daily continuous aggregate**.
 6. **Check and measure:** the row count must match the dataset; data and index sizes come from the engine itself
