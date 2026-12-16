@@ -74,11 +74,14 @@ find_cgroup() {
   done
   [[ -n $CG ]] || echo "  (cgroup not found: CPU, disk and memory won't be recorded)" >&2
 }
-counters() {                  # prints: cpu_usec disk_read_bytes disk_write_bytes
-  [[ -n $CG ]] || { echo "0 0 0"; return; }
+throttles() {                 # CPU thermal-throttling events on the whole laptop, summed over its CPUs
+  cat /sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'
+}
+counters() {                  # prints: cpu_usec disk_read_bytes disk_write_bytes cpu_throttle_events
+  [[ -n $CG ]] || { echo "0 0 0 $(throttles)"; return; }
   echo "$(awk '/^usage_usec/ { print $2 }' "$CG/cpu.stat") $(awk '{ for (i = 2; i <= NF; i++) {
       split($i, kv, "="); if (kv[1] == "rbytes") r += kv[2]; if (kv[1] == "wbytes") w += kv[2] } }
-      END { print r + 0, w + 0 }' "$CG/io.stat")"
+      END { print r + 0, w + 0 }' "$CG/io.stat") $(throttles)"
 }
 
 declare -A metric=()          # metric[step.field] = "run1 run2 run3 "
@@ -99,6 +102,7 @@ step() {                      # step NAME COMMAND...  runs one step, recording t
   metric[$name.avg_cpu_cores]+="$(awk -v c="$cpu" -v ms="$ms" 'BEGIN { printf "%.2f", ms ? c * 1000 / ms : 0 }') "
   metric[$name.disk_read_mb]+="$(( (c1[1] - c0[1]) / 1000000 )) "
   metric[$name.disk_write_mb]+="$(( (c1[2] - c0[2]) / 1000000 )) "
+  metric[$name.cpu_throttle_events]+="$(( c1[3] - c0[3] )) "
   echo "  $name took $s s, database CPU $cpu s ($(awk -v c="$cpu" -v ms="$ms" 'BEGIN { printf "%.2f", ms ? c * 1000 / ms : 0 }') cores avg), wrote $(( (c1[2] - c0[2]) / 1000000 )) MB"
 }
 
@@ -223,7 +227,7 @@ if [[ $engine != mongo ]]; then psql_db -c "COMMENT ON TABLE inventory_events IS
 container=$(docker compose ps -q "$engine")
 read -r nano_cpus mem_bytes < <(docker inspect -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}' "$container")
 digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
-fields=(seconds cpu_seconds avg_cpu_cores disk_read_mb disk_write_mb)
+fields=(seconds cpu_seconds avg_cpu_cores disk_read_mb disk_write_mb cpu_throttle_events)
 steps_json=() total_s=0 total_cpu=0
 for name in "${step_order[@]}"; do
   parts=()
@@ -246,6 +250,7 @@ mkdir -p results/load
   echo "  \"seconds_to_ready\": $total_s,"
   echo "  \"cpu_seconds_to_ready\": $total_cpu,"
   echo "  \"load_events_per_second\": $(awk -v n="$expected" -v s="$load_s" 'BEGIN { printf "%d", n / s }'),"
+  echo "  \"cooling_profile\": \"$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo unknown)\","
   echo "  \"peak_memory_mb\": $([[ -n $peak_memory ]] && median "$peak_memory" || echo null),"
   echo "  \"steps\": {"
   (IFS=$'\n'; echo "${steps_json[*]}" | sed '$!s/$/,/')
