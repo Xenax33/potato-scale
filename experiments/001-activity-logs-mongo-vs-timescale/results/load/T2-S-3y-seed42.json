@@ -3,10 +3,20 @@
   "dataset": "S-3y-seed42", "events": 10000000,
   "cpus": 2, "memory_gb": 4,
   "jobs": 2, "chunk_days": 7, "runs": 3,
-  "seconds_median": {"setup": 0.1, "load": 43.3, "indexes": 83.0, "vacuum_analyze": 37.2, "compression": 69.1},
-  "seconds_to_ready_median": 232.7,
-  "load_events_per_second": 230946,
-  "seconds_all_runs": {"setup": [0.2, 0.1, 0.1], "load": [44.5, 43.3, 43.0], "indexes": [83.0, 86.0, 78.2], "vacuum_analyze": [37.2, 36.9, 38.1], "compression": [70.0, 69.1, 68.6]},
-  "sizes": {"rows" : 10000000, "table_bytes" : 819634176, "index_bytes" : 100237312, "chunks" : 157, "database_bytes" : 1210554035},
-  "date": "2026-12-15"
+  "note": "medians over the runs; CPU, disk and memory are the database container's own (load clients excluded)",
+  "seconds_to_ready": 220.5,
+  "cpu_seconds_to_ready": 234.9,
+  "load_events_per_second": 233644,
+  "cooling_profile": "performance",
+  "peak_memory_mb": 3548,
+  "steps": {
+    "setup": {"seconds": 0.1, "cpu_seconds": 0.0, "avg_cpu_cores": 0.00, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.2, 0.1, 0.1]},
+    "load": {"seconds": 42.8, "cpu_seconds": 48.8, "avg_cpu_cores": 1.14, "disk_read_mb": 0, "disk_write_mb": 3196, "cpu_throttle_events": 34, "seconds_all_runs": [43.2, 42.8, 42.7]},
+    "indexes": {"seconds": 73.3, "cpu_seconds": 69.4, "avg_cpu_cores": 0.95, "disk_read_mb": 5439, "disk_write_mb": 6670, "cpu_throttle_events": 0, "seconds_all_runs": [73.3, 70.3, 77.5]},
+    "vacuum_analyze": {"seconds": 36.1, "cpu_seconds": 49.9, "avg_cpu_cores": 1.35, "disk_read_mb": 234, "disk_write_mb": 512, "cpu_throttle_events": 0, "seconds_all_runs": [36.9, 36.1, 34.1]},
+    "compression": {"seconds": 68.2, "cpu_seconds": 66.8, "avg_cpu_cores": 0.98, "disk_read_mb": 810, "disk_write_mb": 2946, "cpu_throttle_events": 0, "seconds_all_runs": [68.5, 67.6, 68.2]}
+  },
+  "sizes": {"rows" : 10000000, "table_bytes" : 819937280, "index_bytes" : 100237312, "chunks" : 157, "database_bytes" : 1210496691},
+  "windows": [{"from_ms": 1797438367675, "to_ms": 1797438589888}, {"from_ms": 1797438608513, "to_ms": 1797438825579}, {"from_ms": 1797438843658, "to_ms": 1797439066425}],
+  "date": "2026-12-16"
 }

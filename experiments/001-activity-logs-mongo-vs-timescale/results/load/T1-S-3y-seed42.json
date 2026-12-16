@@ -3,10 +3,19 @@
   "dataset": "S-3y-seed42", "events": 10000000,
   "cpus": 2, "memory_gb": 4,
   "jobs": 2, "chunk_days": 7, "runs": 3,
-  "seconds_median": {"setup": 0.1, "load": 43.1, "indexes": 75.1, "vacuum_analyze": 35.2},
-  "seconds_to_ready_median": 153.5,
-  "load_events_per_second": 232018,
-  "seconds_all_runs": {"setup": [0.1, 0.1, 0.2], "load": [43.1, 43.4, 43.0], "indexes": [72.8, 75.1, 76.9], "vacuum_analyze": [31.5, 35.2, 39.6]},
-  "sizes": {"rows" : 10000000, "table_bytes" : 1548771328, "index_bytes" : 1963630592, "chunks" : 157, "database_bytes" : 3531036339},
-  "date": "2026-12-15"
+  "note": "medians over the runs; CPU, disk and memory are the database container's own (load clients excluded)",
+  "seconds_to_ready": 150.8,
+  "cpu_seconds_to_ready": 165.8,
+  "load_events_per_second": 235294,
+  "cooling_profile": "performance",
+  "peak_memory_mb": 3130,
+  "steps": {
+    "setup": {"seconds": 0.1, "cpu_seconds": 0.0, "avg_cpu_cores": 0.00, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.1, 0.1, 0.1]},
+    "load": {"seconds": 42.5, "cpu_seconds": 48.7, "avg_cpu_cores": 1.15, "disk_read_mb": 0, "disk_write_mb": 3196, "cpu_throttle_events": 102, "seconds_all_runs": [42.5, 42.2, 42.6]},
+    "indexes": {"seconds": 72.2, "cpu_seconds": 67.9, "avg_cpu_cores": 0.95, "disk_read_mb": 4884, "disk_write_mb": 6766, "cpu_throttle_events": 0, "seconds_all_runs": [72.2, 71.6, 75.9]},
+    "vacuum_analyze": {"seconds": 36.0, "cpu_seconds": 49.2, "avg_cpu_cores": 1.43, "disk_read_mb": 166, "disk_write_mb": 570, "cpu_throttle_events": 0, "seconds_all_runs": [34.5, 38.5, 36.0]}
+  },
+  "sizes": {"rows" : 10000000, "table_bytes" : 1549451264, "index_bytes" : 1963630592, "chunks" : 157, "database_bytes" : 3531448847},
+  "windows": [{"from_ms": 1797437853207, "to_ms": 1797438002631}, {"from_ms": 1797438014618, "to_ms": 1797438167124}, {"from_ms": 1797438177326, "to_ms": 1797438332120}],
+  "date": "2026-12-16"
 }

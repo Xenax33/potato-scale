@@ -1,0 +1,21 @@
+{
+  "variant": "P1", "engine": "postgres", "image": "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
+  "dataset": "S-3y-seed42", "events": 10000000,
+  "cpus": 2, "memory_gb": 4,
+  "jobs": 1, "runs": 3,
+  "note": "medians over the runs; CPU, disk and memory are the database container's own (load clients excluded)",
+  "seconds_to_ready": 121.9,
+  "cpu_seconds_to_ready": 160.3,
+  "load_events_per_second": 284090,
+  "cooling_profile": "performance",
+  "peak_memory_mb": 4294,
+  "steps": {
+    "setup": {"seconds": 0.1, "cpu_seconds": 0.0, "avg_cpu_cores": 0.00, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.1, 0.1, 0.1]},
+    "load": {"seconds": 35.2, "cpu_seconds": 26.8, "avg_cpu_cores": 0.76, "disk_read_mb": 0, "disk_write_mb": 4139, "cpu_throttle_events": 0, "seconds_all_runs": [35.2, 34.6, 38.0]},
+    "indexes": {"seconds": 82.9, "cpu_seconds": 132.0, "avg_cpu_cores": 1.55, "disk_read_mb": 336, "disk_write_mb": 8102, "cpu_throttle_events": 0, "seconds_all_runs": [82.9, 79.6, 88.6]},
+    "vacuum_analyze": {"seconds": 3.7, "cpu_seconds": 1.5, "avg_cpu_cores": 0.41, "disk_read_mb": 0, "disk_write_mb": 1485, "cpu_throttle_events": 0, "seconds_all_runs": [4.9, 2.2, 3.7]}
+  },
+  "sizes": {"rows" : 10000000, "table_bytes" : 1537671168, "index_bytes" : 1941757952, "database_bytes" : 3487225523},
+  "windows": [{"from_ms": 1797437405405, "to_ms": 1797437528685}, {"from_ms": 1797437537446, "to_ms": 1797437653997}, {"from_ms": 1797437664469, "to_ms": 1797437794979}],
+  "date": "2026-12-16"
+}

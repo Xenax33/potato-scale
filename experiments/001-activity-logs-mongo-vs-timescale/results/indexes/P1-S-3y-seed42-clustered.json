@@ -1,0 +1,9 @@
+{
+  "variant": "P1", "image": "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9", "dataset": "S-3y-seed42",
+  "row_order": "clustered", "created_at_correlation": 1.0000, "table_pages": 187623,
+  "q8_day": "2026-11-27", "runs": 3,
+  "none": {"q8": {"plan": "Gather > Seq Scan", "rows": 62039, "pages_touched": 187623, "ms_one_warm_run": 474.8}},
+  "btree": {"build_seconds_median": 5.0, "build_seconds_all_runs": [4.8, 5.0, 5.0], "index_bytes": 224641024, "q8": {"plan": "Index Scan", "rows": 62039, "pages_touched": 1339, "ms_one_warm_run": 6.9}},
+  "brin": {"build_seconds_median": 1.6, "build_seconds_all_runs": [1.9, 1.6, 1.4], "index_bytes": 73728, "q8": {"plan": "Bitmap Heap Scan > Bitmap Index Scan", "rows": 62039, "pages_touched": 1290, "ms_one_warm_run": 11.5}},
+  "date": "2026-12-16"
+}
