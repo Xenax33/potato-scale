@@ -1,0 +1,10 @@
+apiVersion: 1
+
+# Dashboards kept in the repo (read-only in Grafana: edit the JSON, not the UI)
+providers:
+  - name: potato-scale
+    folder: potato-scale
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/potato-scale

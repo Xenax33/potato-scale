@@ -1,0 +1,125 @@
+{
+  "uid": "potato-run",
+  "title": "Experiment run",
+  "description": "One experiment's containers against their limits. Pick the experiment's Compose project; set the time range to a run's window (results files record them).",
+  "tags": ["potato-scale"],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "schemaVersion": 41,
+  "templating": {
+    "list": [
+      {
+        "name": "project",
+        "label": "Experiment",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": { "query": "label_values(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=~\"potato-[0-9].*\"}, container_label_com_docker_compose_project)", "refId": "v" },
+        "definition": "label_values(container_cpu_usage_seconds_total, container_label_com_docker_compose_project)",
+        "refresh": 2,
+        "current": { "text": "potato-001", "value": "potato-001" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Peak CPU (database)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$project\"}[$__rate_interval]))" }],
+      "options": { "reduceOptions": { "calcs": ["max"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 2, "displayName": "cores",
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 1.5 }, { "color": "red", "value": 1.9 }] } } }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Peak memory (database)",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(container_memory_usage_bytes{container_label_com_docker_compose_project=\"$project\"})" }],
+      "options": { "reduceOptions": { "calcs": ["max"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 3000000000 }, { "color": "red", "value": 4000000000 }] } } }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Written to disk (database)",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "instant": true, "expr": "sum(increase(container_blkio_device_usage_total{container_label_com_docker_compose_project=\"$project\", operation=\"Write\"}[$__range]))" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none", "textMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "decimals": 1 } }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Hottest CPU core",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "max(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\"})" }],
+      "options": { "reduceOptions": { "calcs": ["max"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "fieldConfig": { "defaults": { "unit": "celsius", "decimals": 0,
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 80 }, { "color": "red", "value": 95 }] } } }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "CPU used (cores)",
+      "description": "Each experiment container, and everything else in Docker (load clients such as mongoimport/psql). The dashed lines are the medium lab size limits (2 cores, 4 GiB).",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{name}}", "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$project\"}[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "load clients / other containers", "expr": "sum(rate(container_cpu_usage_seconds_total{id=~\"/system.slice/docker-.*\", container_label_com_docker_compose_project!~\"$project|potato-monitoring\"}[$__rate_interval]))" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "none", "decimals": 2, "min": 0,
+          "custom": { "fillOpacity": 15, "lineWidth": 2, "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "transparent", "value": null }, { "color": "red", "value": 2 }] } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Memory",
+      "description": "Working set = what the database itself holds. Usage also counts its page cache, which counts against the container limit (dashed line).",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{name}} working set", "expr": "sum by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$project\"})" },
+        { "refId": "B", "legendFormat": "{{name}} incl. page cache", "expr": "sum by (name) (container_memory_usage_bytes{container_label_com_docker_compose_project=\"$project\"})" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "bytes", "min": 0,
+          "custom": { "fillOpacity": 10, "lineWidth": 2, "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "transparent", "value": null }, { "color": "red", "value": 4294967296 }] } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Disk I/O (database)",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{name}} write", "expr": "sum by (name) (rate(container_blkio_device_usage_total{container_label_com_docker_compose_project=\"$project\", operation=\"Write\"}[$__rate_interval]))" },
+        { "refId": "B", "legendFormat": "{{name}} read", "expr": "sum by (name) (rate(container_blkio_device_usage_total{container_label_com_docker_compose_project=\"$project\", operation=\"Read\"}[$__rate_interval]))" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "Bps", "min": 0, "custom": { "fillOpacity": 10, "lineWidth": 2 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "The whole laptop: CPU busy and temperature",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "CPU busy (all threads)", "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])))" },
+        { "refId": "B", "legendFormat": "hottest core °C", "expr": "max(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\"})" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100, "custom": { "fillOpacity": 10, "lineWidth": 2 } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "hottest core °C" },
+            "properties": [{ "id": "unit", "value": "celsius" }, { "id": "custom.axisPlacement", "value": "right" }, { "id": "custom.fillOpacity", "value": 0 }, { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }] }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    }
+  ]
+}
