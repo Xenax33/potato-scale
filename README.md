@@ -2,8 +2,8 @@
 
 > **Does it scale… on a potato?**
 
-System-design experiments, run for fun and load-tested. Every experiment asks one question, writes down a hypothesis
-*before* running anything, and publishes the scripts and raw numbers so anyone can reproduce it.
+System-design experiments, run for fun and load-tested. Every experiment asks one question, often a claim read
+somewhere and put to the test, and publishes the scripts and raw numbers so anyone can reproduce it.
 
 ## Instance sizes
 
@@ -31,7 +31,8 @@ How to read these comparisons:
 ## Rules of the lab
 
 1. **The load generator never runs on the server under test.** k6 runs on a separate machine on the same network.
-2. **Hypothesis first.** Written in the experiment README before the first run, and never edited afterwards.
+2. **Say why.** Every experiment README starts with why it exists: the question, and the claim or story behind it
+   (with a link when it came from an article, a talk or release notes).
 3. **Report p50 / p95 / p99 and error rate**, not just requests per second.
 4. **Warm up, then repeat.** At least 3 runs; the median run is reported.
 5. **Pin every version** (image tags or digests, runtimes, libraries) in the experiment README.
@@ -81,4 +82,4 @@ mkdir experiments/NNN-short-name && cp templates/experiment.md experiments/NNN-s
 cp experiments/001-activity-logs-mongo-vs-timescale/lab.sh experiments/NNN-short-name/   # then adapt it
 ```
 
-Fill in the question, hypothesis and instance sizes, then build.
+Fill in the why, the question and the instance sizes, then build.

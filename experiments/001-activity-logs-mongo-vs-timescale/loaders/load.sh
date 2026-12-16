@@ -54,6 +54,7 @@ net="${project}_default"
 image=$(docker compose --profile "$engine" config --images | head -1)
 label="$variant"
 [[ $engine == timescale && $chunk_days != 7 ]] && label="$variant-chunk${chunk_days}d"
+[[ $jobs != 2 ]] && label="$label-jobs$jobs"     # 1 stream = rows in time order (see compare-indexes)
 out="results/load/$label-$dataset.json"
 
 PG_COLUMNS="created_at,store_id,item_id,sku_id,actor_id,channel,reason,ref_type,ref_id,stock_delta,stock_after,price_cents,price_delta_cents,cost_cents,cost_delta_cents,attributes,event_id"
@@ -183,6 +184,9 @@ for ((run = 1; run <= runs; run++)); do
   [[ "$rows" == "$expected" ]] || { echo "Row count mismatch: expected $expected, loaded $rows" >&2; exit 1; }
   echo "  $rows rows ✓"
 done
+
+# Tag the table with what's in it, for ./lab.sh compare-indexes (rows from parallel streams interleave on disk)
+if [[ $engine != mongo ]]; then psql_db -c "COMMENT ON TABLE inventory_events IS 'dataset=$dataset jobs=$jobs'"; fi
 
 container=$(docker compose ps -q "$engine")
 read -r nano_cpus mem_bytes < <(docker inspect -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}' "$container")

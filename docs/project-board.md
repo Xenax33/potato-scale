@@ -9,7 +9,7 @@ The public roadmap is a GitHub Project (board view). Every experiment is an issu
 | Status | Meaning |
 | --- | --- |
 | 💡 Ideas | Suggestions, mine or other people's (issues labelled `idea`) |
-| 📐 Designed | Question, hypothesis and variants written down |
+| 📐 Designed | Why, question and variants written down |
 | 🔧 Building | Apps, scripts and data generator in progress |
 | 🧪 Running | Load tests happening |
 | ✍️ Writing up | Results in, README and post being written |

@@ -5,6 +5,7 @@
 #   ./lab.sh generate --size S      generate a dataset (S / M / L, or --events N; see --help)
 #   ./lab.sh up mongo|postgres|timescale   start one engine (stops the others)
 #   ./lab.sh load VARIANT [--size S]  load a dataset into M1 M2 M3 P1 T1 T2 from empty, timed (--help)
+#   ./lab.sh compare-indexes [--cluster]  B-tree vs BRIN on created_at, on the loaded P1 table (--help)
 #   ./lab.sh bench ...              (coming: benchmark runner)
 #   ./lab.sh status                 what's running, how much disk is used
 #   ./lab.sh down                   stop containers, keep data
@@ -21,7 +22,7 @@ DATA_DIR="${DATA_DIR:-$PWD/data}"
 PY_IMAGE="python:3.13-slim"
 ALL_PROFILES=(--profile mongo --profile postgres --profile timescale)
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 
 python_run() {
   docker run --rm -u "$(id -u):$(id -g)" \
@@ -47,6 +48,9 @@ case "$cmd" in
     ;;
   load)
     DATA_DIR="$DATA_DIR" PY_IMAGE="$PY_IMAGE" exec loaders/load.sh "$@"
+    ;;
+  compare-indexes)
+    exec postgres/compare-indexes.sh "$@"
     ;;
   bench)
     echo "'bench' isn't built yet (the benchmark runner comes next)." >&2

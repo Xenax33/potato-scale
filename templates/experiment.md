@@ -2,16 +2,13 @@
 
 > One-line summary of the finding (fill in last).
 
+## Why
+
+Where this came from: a claim you read (link it), a release note, a production story. What do people say happens?
+
 ## Question
 
 What exactly are we trying to find out? One or two sentences.
-
-## Hypothesis
-
-_Written before the first run. Do not edit after results come in. Add a "What I got wrong" section instead._
-
-- H1:
-- H2:
 
 ## Resources
 
@@ -50,7 +47,9 @@ Charts in `./img/`, raw summaries in `./results/`.
 
 Why do the numbers look like this? What was the bottleneck: CPU, memory, disk, network, locks, GC?
 
-## What I got wrong
+## Surprises
+
+What the numbers showed that the claims didn't.
 
 ## Conclusion
 
