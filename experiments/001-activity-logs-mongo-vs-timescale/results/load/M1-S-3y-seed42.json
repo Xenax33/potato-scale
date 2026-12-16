@@ -4,17 +4,17 @@
   "cpus": 2, "memory_gb": 4,
   "jobs": 2, "runs": 3,
   "note": "medians over the runs; CPU, disk and memory are the database container's own (load clients excluded)",
-  "seconds_to_ready": 254.4,
-  "cpu_seconds_to_ready": 120.4,
-  "load_events_per_second": 39447,
+  "seconds_to_ready": 50.6,
+  "cpu_seconds_to_ready": 65.7,
+  "load_events_per_second": 200803,
   "cooling_profile": "performance",
-  "peak_memory_mb": 3367,
+  "peak_memory_mb": 4295,
   "steps": {
-    "setup": {"seconds": 0.4, "cpu_seconds": 0.4, "avg_cpu_cores": 0.89, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.4, 0.4, 0.5]},
-    "load": {"seconds": 253.5, "cpu_seconds": 119.1, "avg_cpu_cores": 0.47, "disk_read_mb": 1, "disk_write_mb": 2403, "cpu_throttle_events": 624, "seconds_all_runs": [252.8, 253.5, 254.2]},
-    "indexes": {"seconds": 0.5, "cpu_seconds": 0.9, "avg_cpu_cores": 1.70, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.5, 0.5, 0.4]}
+    "setup": {"seconds": 0.4, "cpu_seconds": 0.4, "avg_cpu_cores": 0.95, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.4, 0.4, 0.4]},
+    "load": {"seconds": 49.8, "cpu_seconds": 64.9, "avg_cpu_cores": 1.30, "disk_read_mb": 0, "disk_write_mb": 2358, "cpu_throttle_events": 1986, "seconds_all_runs": [48.4, 49.8, 50.5]},
+    "indexes": {"seconds": 0.4, "cpu_seconds": 0.4, "avg_cpu_cores": 1.01, "disk_read_mb": 0, "disk_write_mb": 0, "cpu_throttle_events": 0, "seconds_all_runs": [0.4, 0.5, 0.4]}
   },
-  "sizes": {"rows":10000000,"table_bytes":1153839104,"index_bytes":110321664,"database_bytes":1264160768,"uncompressed_data_bytes":3353771737},
-  "windows": [{"from_ms": 1797439108904, "to_ms": 1797439362683}, {"from_ms": 1797439370967, "to_ms": 1797439625511}, {"from_ms": 1797439634222, "to_ms": 1797439889374}],
+  "sizes": {"rows":10000000,"table_bytes":1135710208,"index_bytes":109776896,"database_bytes":1245487104,"uncompressed_data_bytes":3353771737},
+  "windows": [{"from_ms": 1797450680921, "to_ms": 1797450730256}, {"from_ms": 1797450738633, "to_ms": 1797450789342}, {"from_ms": 1797450798248, "to_ms": 1797450849635}],
   "date": "2026-12-16"
 }
