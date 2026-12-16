@@ -8,7 +8,7 @@
 #   --chunk-days   T1/T2 chunk size in days (default 7)
 #   --runs         repeat the whole load N times and report the median (default 3)
 #
-# Steps: empty database -> table/collection -> bulk load with each engine's own tool (COPY / mongoimport)
+# Steps: empty database -> table/collection -> bulk load with each engine's own tool (COPY / mongorestore)
 #        -> indexes -> VACUUM ANALYZE (Postgres) -> compression + daily aggregate (T2) -> row count and sizes.
 # Before the timed part, the dataset is converted once into each engine's load format (cached next to it),
 # so the timing measures the database, not the converter; the files are then copied to the SSD so the
@@ -38,8 +38,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$variant" in
-  M1|M2) engine=mongo fmt=mongo ;;
-  M3)    engine=mongo fmt=mongo-ts ;;
+  M1|M2) engine=mongo fmt=bson ;;
+  M3)    engine=mongo fmt=bson-ts ;;
   P1)    engine=postgres fmt=pg ;;
   T1|T2) engine=timescale fmt=pg ;;
   *) usage ;;
@@ -129,9 +129,9 @@ prepare() {                   # untimed: convert the dataset to this engine's lo
 
 load_stream() {               # load_stream FILE...  one stream: ready-made files -> the engine's bulk loader
   local client
-  if [[ $engine == mongo ]]; then
+  if [[ $engine == mongo ]]; then      # BSON passed through as is, like CSV to COPY (see convert.py)
     client=(docker run --rm -i --network "$net" "$image"
-            mongoimport --quiet --host mongo --db potato --collection inventory_events)
+            mongorestore --quiet --host mongo --db potato --collection inventory_events --dir -)
   else
     client=(docker run --rm -i --network "$net" -e PGPASSWORD=potato "$image"
             psql -q -X -h "$engine" -U postgres -d potato -v ON_ERROR_STOP=1

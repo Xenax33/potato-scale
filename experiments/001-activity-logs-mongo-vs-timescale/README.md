@@ -198,11 +198,14 @@ Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a lo
 `results/load/<variant>-<dataset>.json`:
 
 1. **Prepare (untimed).** [`loaders/convert.py`](loaders/convert.py) converts the dataset once into the engine's
-   bulk-load format (CSV for Postgres, Extended JSON documents for MongoDB) and caches it next to the dataset.
+   bulk-load format (CSV for Postgres, BSON documents for MongoDB) and caches it next to the dataset.
    Converting during the load would make Python the bottleneck instead of the database.
 2. **Fresh database:** the engine's data volume is deleted and the container started; the other engines are stopped.
-3. **Bulk load** with each engine's own tool: `COPY` for Postgres/Timescale, `mongoimport` for MongoDB, in
+3. **Bulk load** with each engine's own tool: `COPY` for Postgres/Timescale, `mongorestore` for MongoDB, in
    2 parallel streams (one per vCPU). The clients run in their own containers, outside the database's CPU limit.
+   Both tools pass the data through to the server, which does the parsing. (A first try used `mongoimport`
+   with JSON: it took ~3 CPU cores on the client to parse JSON while `mongod` used ~0.5, so it measured
+   mongoimport rather than MongoDB.)
 4. **Indexes** built after loading ([`postgres/indexes.sql`](postgres/indexes.sql), [`mongo/indexes.js`](mongo/indexes.js)).
 5. **`VACUUM ANALYZE`** (Postgres/Timescale) and, for T2, **compression + the daily continuous aggregate**.
 6. **Check and measure:** the row count must match the dataset; data and index sizes come from the engine itself
