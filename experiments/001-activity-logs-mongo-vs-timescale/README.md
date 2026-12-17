@@ -28,7 +28,7 @@ inventory ledger with synthetic data. No code, schema, data or numbers from that
 | Component | Lab size | vCPU | RAM | ≈ AWS | ≈ Azure | ≈ Google Cloud | ≈ DigitalOcean |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Database under test (one at a time) | `medium` | 2 | 4 GB | t3.medium | B2s | e2-medium | Basic 2 vCPU / 4 GB |
-| Benchmark client | separate machine | | | | | | |
+| Benchmark client | same machine, own container, outside the database's CPU limit | | | | | | |
 
 Database memory settings follow the usual rules for a 4 GB server: MongoDB WiredTiger cache 2 GB; Postgres/Timescale
 `shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=32MB`.
@@ -143,15 +143,16 @@ The other engines have their own version of the same idea: **TimescaleDB** skips
 | Q7 | Units sold and restocked per day for one store, last 12 months | Store dashboard chart |
 | Q8 | Every event across all stores on one day (default Black Friday, 2026-11-27) | Daily audit export, B-tree vs BRIN |
 | W1 | Sustained inserts in batches of 500 from 4 writers | Services shipping logs in batches |
-| W2 | W1 running + Q1–Q5 at a fixed rate | Production: reads while writes keep flowing |
-| R1 | Delete everything older than 2 years | Retention job |
+| W2 | Writes at a fixed 5,000 events/s + Q1–Q5 at 20/s, for 60 s | Production: reads while writes keep flowing |
+| R1 | Delete everything older than 2 years, while Q1 runs 10 times/s | Retention job |
 
 Store, item, SKU, staff and reference IDs for each query are sampled from a fixed, seeded list shared by all
 variants, so hot and cold keys hit every engine the same way.
 
 ## Metrics
 
-- Per query: p50 / p95 / p99 over ≥ 30 timed runs, **cold** (database restarted, OS cache dropped) and **warm**
+- Per query: p50 / p95 / p99, **warm** (30 timed runs after a warm-up) and **cold** (10 runs, each right after a
+  database restart with the OS page cache dropped)
 - Ingest: events/sec sustained, and p99 insert latency
 - Storage: data + index size on disk, per engine (`dbStats` / `pg_total_relation_size` / `hypertable_size`)
 - Resources: CPU, RAM and disk I/O of the database container (cAdvisor)
@@ -185,6 +186,7 @@ Everything goes through [`lab.sh`](lab.sh):
 ./lab.sh load P1 && ./lab.sh compare-indexes   # B-tree vs BRIN, rows as loaded by 2 streams
 ./lab.sh load P1 --jobs 1 && ./lab.sh compare-indexes            # ... rows in time order
 ./lab.sh compare-indexes --cluster  # ... rows sorted by CLUSTER (changes P1: reload before benchmarking it)
+./lab.sh load T2 && ./lab.sh bench T2   # query benchmark on a freshly loaded variant (changes its data)
 ./lab.sh status                     # containers + disk use
 ./lab.sh down                       # stop, keep data
 ./lab.sh clean                      # remove containers, volumes, images and generated data
@@ -212,6 +214,37 @@ Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a lo
 6. **Check and measure:** the row count must match the dataset; data and index sizes come from the engine itself
    (`dbStats`, `pg_table_size` / `hypertable_detailed_size`, `pg_database_size`).
 
+### How the benchmark works
+
+[`bench/bench.sh`](bench/bench.sh) runs on a freshly loaded variant (`./lab.sh load T2 && ./lab.sh bench T2`; it checks the
+row count first). The client is Python with the official drivers (psycopg 3, PyMongo) in its own container
+([`bench/Dockerfile`](bench/Dockerfile)), outside the database's CPU limit. Steps, in this order:
+
+1. **Parameters (once per dataset, untimed).** [`bench/params.py`](bench/params.py) samples ~5,000 events from the
+   dataset with a fixed seed and takes each query's 30 parameter sets from them, so busy stores and hot items come up
+   as often as in real traffic. Q1 page 200 uses the busiest items, since it needs 5,000+ events. Saved to
+   `results/bench/params-<dataset>.json`, and every variant uses the same file.
+2. **Cold reads.** Before each run the database is restarted and the OS page cache dropped, so the data comes from
+   disk. 10 runs per query. (Dropping the cache needs root; bench.sh does it from a privileged container.)
+3. **Warm reads.** Every parameter set once untimed, then 30 timed runs per query. A query still going after 120 s
+   of timed runs stops there (with at least 5).
+4. **W1, ingest.** 1 M new events in batches of 500 from 4 writers, as fast as they go. The events are copies of
+   sampled events that no query uses, with new ids, new references and timestamps after the dataset ends. Batches
+   are built before the clock starts. Every batch is one durable write: a `COPY` that commits on Postgres,
+   `insert_many` with `j: true` (wait for the journal) on MongoDB.
+5. **W2, reads under writes.** 60 s of writes at a fixed 5,000 events/s while Q1–Q5 run at 20/s. Reads are
+   open-loop: each one is due at a fixed time and its latency counts from then, so a database that falls behind
+   shows its queue instead of hiding it. Reads or write batches still waiting 30 s after the end are dropped and
+   counted, as are failed reads.
+6. **R1, retention.** Delete everything older than 2 years while Q1 is probed 10 times/s. P1 and MongoDB: one
+   delete. T1/T2: `drop_chunks` for the whole chunks, then a delete for the chunk that straddles the cutoff.
+
+Latency is what the client sees, from sending the query to receiving every row, with as little decoding as the
+drivers allow (raw BSON for MongoDB, `jsonb` left as text for Postgres). The summary goes to
+`results/bench/<variant>-<dataset>.json`: p50/p95/p99 and rows returned per query, the database container's CPU
+and disk use, CPU throttling, and each phase's time window for the Grafana dashboards. Every timed operation is in
+`results/bench/raw/`. W1, W2 and R1 change the data, so reload a variant before benchmarking it again.
+
 ## Implementation plan
 
 ```
@@ -225,7 +258,7 @@ Generated data goes to `./data` (ignored by git), or wherever `DATA_DIR` in a lo
   timescale/schema.sql      T1 (+ chunk size option)                  ✅
   timescale/t2-compression.sql                                        ✅
   loaders/                  convert once, then timed bulk load        ✅
-  bench/                    times Q1–Q7, W1–W2, R1 directly against the DB, writes CSV
+  bench/                    times Q1–Q8 (cold, warm), W1, W2, R1 against the DB             ✅
   results/                  load/*.json, indexes/*.json, then benchmark CSVs per variant/size
   img/                      charts
 ```

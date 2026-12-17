@@ -6,7 +6,7 @@
 #   ./lab.sh up mongo|postgres|timescale   start one engine (stops the others)
 #   ./lab.sh load VARIANT [--size S]  load a dataset into M1 M2 M3 P1 T1 T2 from empty, timed (--help)
 #   ./lab.sh compare-indexes [--cluster]  B-tree vs BRIN on created_at, on the loaded P1 table (--help)
-#   ./lab.sh bench ...              (coming: benchmark runner)
+#   ./lab.sh bench VARIANT [--size S]  benchmark a freshly loaded variant: reads, writes, retention (--help)
 #   ./lab.sh status                 what's running, how much disk is used
 #   ./lab.sh down                   stop containers, keep data
 #   ./lab.sh clean [--yes]          delete containers, volumes, images and generated data
@@ -53,8 +53,7 @@ case "$cmd" in
     exec postgres/compare-indexes.sh "$@"
     ;;
   bench)
-    echo "'bench' isn't built yet (the benchmark runner comes next)." >&2
-    exit 1
+    DATA_DIR="$DATA_DIR" exec bench/bench.sh "$@"
     ;;
   status)
     docker compose "${ALL_PROFILES[@]}" ps
