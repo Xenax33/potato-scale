@@ -268,8 +268,102 @@ so the numbers are end-to-end the way an app would see them.
 
 ## Results
 
-_TBD_
+So far: the **S dataset** (10 M events over 3 years), with the database at lab size `medium` (2 vCPU, 4 GB). The cost
+model and the M / L datasets are still to come. Raw numbers, image digests and every timed operation are in
+[`results/load/`](results/load), [`results/indexes/`](results/indexes) and [`results/bench/`](results/bench).
+
+**All six variants return the same answers:** every query × parameter set (188 pairs) gave identical rows.
+
+### Loading 10 M events
+
+Medians of 3 runs. "Ready" = bulk load + indexes + `VACUUM ANALYZE` (+ compression and the daily aggregate for T2).
+
+| Variant | Ready in | Bulk load | Database CPU used | On disk |
+| --- | --- | --- | --- | --- |
+| M1 (no indexes) | 51 s | 201k events/s | 66 CPU-s | 1.25 GB |
+| P1 | 116 s | 389k events/s | 171 CPU-s | 3.49 GB |
+| M2 | 126 s | 202k events/s | 152 CPU-s | 2.12 GB |
+| T1 | 151 s | 235k events/s | 166 CPU-s | 3.53 GB |
+| T2 | 220 s | 234k events/s | 235 CPU-s | **1.21 GB** |
+| M3 | 356 s | 32k events/s | 517 CPU-s | 1.94 GB |
+
+### Reads
+
+Milliseconds, **median (p95)**, as the client sees them with every row fetched. Warm: 30 runs after a warm-up.
+
+| Warm | P1 | T1 | T2 | M1 | M2 | M3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q1 item history, page 1 | 0.09 (0.21) | 31.6 (35.5) | 10.2 (14.8) | 4,192 (4,343) | 0.28 (0.36) | 1,623 (3,924) |
+| Q1 page 200 (`OFFSET`) | 2.39 (2.65) | 26.3 (36.7) | 110 (144) | 4,304 (4,478) | 2.48 (91.4) | 463 (964) |
+| Q1 page 200 (keyset) | 0.22 (0.30) | 3.23 (14.5) | 6.06 (40.7) | 4,258 (4,549) | 0.34 (1.15) | 92.3 (375) |
+| Q2 SKU history | 0.06 (0.12) | 29.5 (47.5) | 8.43 (14.1) | 4,339 (4,601) | 0.33 (0.96) | 675 (4,219) |
+| Q3 one staff member, 30 days | 0.29 (1.00) | 0.95 (1.66) | 2.24 (6.60) | 4,620 (4,810) | 1.68 (10.1) | 17.8 (67.9) |
+| Q4 by reference | 0.09 (0.17) | 4.54 (15.1) | 12.2 (45.1) | 4,761 (5,035) | 0.20 (0.29) | 228 (3,538) |
+| Q5 store export, 100 rows | 0.35 (0.43) | 0.76 (1.06) | 1.58 (1.74) | 4,163 (4,304) | 0.70 (1.90) | 1.88 (8.11) |
+| Q6 `reserve` events, 3 days | 18.8 (19.8) | 21.1 (29.3) | 18.6 (21.4) | 4,547 (4,724) | 18.0 (28.5) | 112 (157) |
+| Q7 daily chart, 12 months | 27.7 (313) | 29.3 (294) | 2.94 (3.66) | 4,361 (4,669) | 97.7 (1,209) | 227 (835) |
+| Q8 one whole day (62k rows) | 600 (770) | 224 (251) | 208 (233) | 5,026 (5,158) | 5,151 (5,355) | 209 (263) |
+
+Cold: 10 runs, each right after a database restart with the OS page cache dropped.
+
+| Cold | P1 | T1 | T2 | M1 | M2 | M3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q1 item history, page 1 | 16.2 (18.0) | 487 (517) | 817 (1,147) | 7,604 (7,696) | 23.3 (42.5) | 5,653 (10,034) |
+| Q1 page 200 (`OFFSET`) | 436 (453) | 770 (882) | 939 (1,183) | 7,671 (7,729) | 1,728 (2,324) | 2,229 (3,392) |
+| Q1 page 200 (keyset) | 17.7 (18.8) | 164 (277) | 228 (386) | 7,634 (7,695) | 28.6 (38.0) | 758 (1,765) |
+| Q2 SKU history | 14.3 (17.2) | 487 (511) | 790 (1,025) | 7,661 (7,780) | 17.4 (50.5) | 1,482 (7,476) |
+| Q3 one staff member, 30 days | 22.7 (43.7) | 51.3 (71.1) | 73.4 (94.6) | 7,890 (7,932) | 102 (210) | 109 (438) |
+| Q4 by reference | 11.2 (30.2) | 401 (423) | 629 (698) | 7,998 (8,144) | 20.2 (25.3) | 3,750 (9,918) |
+| Q5 store export, 100 rows | 23.4 (25.4) | 35.8 (46.4) | 46.6 (55.8) | 7,610 (7,821) | 62.4 (103) | 63.7 (86.1) |
+| Q6 `reserve` events, 3 days | 95.2 (109) | 64.4 (69.0) | 63.6 (70.5) | 7,857 (7,925) | 194 (202) | 210 (249) |
+| Q7 daily chart, 12 months | 1,279 (4,517) | 357 (1,229) | 196 (248) | 7,743 (8,222) | 3,795 (7,042) | 1,586 (4,324) |
+| Q8 one whole day (62k rows) | 1,356 (1,371) | 268 (288) | 255 (272) | 8,416 (8,453) | 8,111 (8,216) | 265 (298) |
+
+### Writes and retention
+
+| | W1: ingest, flat out | W2: writes kept up (target 5,000/s) | W2: reads p50 / p95 / p99 | R1: delete 1.9 M old events | R1: Q1 meanwhile, p50 / p99 |
+| --- | --- | --- | --- | --- | --- |
+| P1 | 27k events/s | 5,030/s | 0.90 / 3.64 / 6.10 ms | 1.9 s | 1.2 / 5.5 ms |
+| T1 | 33k events/s | 5,031/s | 17 / 47 / 60 ms | **0.2 s** | 43 / 87 ms |
+| T2 | 31k events/s | 5,031/s | 17 / 81 / 103 ms | 14 s | 3.0 / 7.5 s, **46 of 158 failed** (deadlocks) |
+| M1 | **238k events/s** | 5,025/s | 1,185 of 1,201 reads never ran (dropped) | 255 s | dropped 2,535 of 2,567 |
+| M2 | 9k events/s | 4,995/s | 7.1 / 21 / 64 ms | 598 s | 2.4 / 7.5 ms |
+| M3 | 15k events/s | **793/s** (453 batches dropped) | 1,132 of 1,201 reads dropped | 715 s | dropped 6,977 of 7,167 |
+
+"Dropped" = still waiting 30 s after the phase ended (see [How the benchmark works](#how-the-benchmark-works)).
+
+### B-tree vs BRIN on `created_at` (P1, Q8: one day = 62k rows)
+
+| Row order | Correlation | No index | B-tree (214 MB, built in 5.0 s) | BRIN (72 KB, built in 1.6 s) |
+| --- | --- | --- | --- | --- |
+| `jobs2` (2 load streams) | 0.9964 | 452 ms, 187,584 pages | 7.0 ms, 1,375 pages | 13.2 ms, 1,802 pages |
+| `jobs1` (time order) | 1.0000 | 453 ms, 187,648 pages | 7.2 ms, 1,348 pages | 13.3 ms, 1,674 pages |
+| `clustered` | 1.0000 | 475 ms, 187,623 pages | 6.9 ms, 1,339 pages | 11.5 ms, 1,290 pages |
+
+One warm run each; pages touched from `EXPLAIN (ANALYZE, BUFFERS)`. "No index" is a full table scan.
 
 ## Surprises
 
+- **The first MongoDB load measured the wrong program.** `mongoimport` parses every JSON document on the client:
+  it used ~3 CPU cores while `mongod` sat at ~0.5. Loading BSON with `mongorestore` instead made M1/M2 about
+  5× faster (253 s → 50 s).
+- **Insert order matters a lot for time-series collections.** `mongorestore` inserts unordered by default, and M3
+  then kept reopening buckets: 4–6× the database CPU for the same data. In file order, M3 loaded in 314 s
+  instead of ~1,650 s.
+- **No date filter = every chunk.** "Newest 25 events for this item" has no time range, so Timescale walks all
+  157 weekly chunks: ~30 ms warm and ~0.5 s cold on T1, against 0.09 ms and 16 ms on plain Postgres with the same index.
+- **`drop_chunks` can deadlock with readers.** On T2, 46 of 158 Q1 probes failed with "deadlock detected" while old
+  chunks were dropped (T1: none at this size). Dropping chunks takes exclusive locks while readers hold shared ones.
+- **Deleting is cheap in Postgres, for now.** P1 deleted 1.9 M rows in 1.9 s because `DELETE` only marks rows dead;
+  `VACUUM` pays later. MongoDB really removes the documents and their index entries: 10 min on M2.
+- **MongoDB's own time-series collection is a poor fit here.** Its buckets are grouped by store, so "one item's
+  history" can't use an index well: Q1 takes 1.6 s warm, and under W2 it fell to 793 writes/s and dropped
+  almost every read.
+- **The continuous aggregate is the biggest single win:** the 12-month chart (Q7) takes 2.9 ms on T2 against
+  ~28 ms on P1/T1, and stays under 250 ms cold.
+- **BRIN is ~3,000× smaller than the B-tree and only ~2× slower** for a whole day. Row order barely mattered,
+  because even 2 parallel load streams leave the table almost in time order (correlation 0.996).
+
 ## Conclusion
+
+_After the cost model._
